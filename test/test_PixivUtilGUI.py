@@ -1,10 +1,12 @@
+import configparser
 import os
 import re
 import tempfile
 import unittest
 from pathlib import Path
 
-from PixivUtilGUI import HERE, MODE_BY_CODE, build_command, impersonation_for, portable, resolve_ffmpeg, resolve_irfanview
+from PixivUtilGUI import (HERE, MODE_BY_CODE, build_command, impersonation_for, merged_settings, portable,
+                          resolve_ffmpeg, resolve_irfanview)
 
 
 class TestBuildCommand(unittest.TestCase):
@@ -92,6 +94,24 @@ class TestHelp(unittest.TestCase):
         self.assertEqual(docs["rootdirectory"], "Where images go.")
         self.assertIn("%title% the title", docs["filenameformat"])
         self.assertNotIn("someone", docs)
+
+
+class TestMergedSettings(unittest.TestCase):
+    class Item:
+        def __init__(self, section, option):
+            self.section, self.option = section, option
+
+    def test_outside_changes_survive_and_gui_changes_win(self):
+        cookie, avatar, root = (self.Item("Authentication", "cookieFanbox"), self.Item("Settings", "downloadAvatar"),
+                                self.Item("Settings", "rootDirectory"))
+        loaded = {"cookieFanbox": "", "downloadAvatar": False, "rootDirectory": "."}
+        gui = {"cookieFanbox": "", "downloadAvatar": True, "rootDirectory": "D:\\Pixiv"}
+        current = configparser.RawConfigParser()
+        current.read_string("[Authentication]\ncookieFanbox = NEW\n[Settings]\nrootDirectory = E:\\Other\n")
+        merged = merged_settings([cookie, avatar, root], gui, loaded, current)
+        self.assertEqual(merged[cookie], "NEW")          # PixivUtil2 refreshed it, GUI did not touch it
+        self.assertEqual(merged[avatar], True)           # changed in the GUI, missing from the file
+        self.assertEqual(merged[root], "D:\\Pixiv")     # changed in both: the GUI edit wins
 
 
 if __name__ == "__main__":

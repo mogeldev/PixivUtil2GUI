@@ -1,0 +1,29 @@
+# Exact package versions of the last tested release build (python build_release.py installs with -c).
+# After changing requirements.txt: build, test the zip, then refresh with: python\python.exe -m pip freeze
+beautifulsoup4==4.15.0
+bottle==0.13.5
+certifi==2026.11.20
+cffi==2.1.1
+charset-normalizer==3.5.3
+cloudscraper==1.2.71
+clr_loader==0.3.1
+colorama==0.4.6
+curl_cffi==0.17.1
+demjson3==3.0.6
+html5lib==1.1
+idna==3.22
+mechanize==0.4.11
+pillow==13.0.0
+proxy_tools==0.1.0
+pycparser==3.12
+pyparsing==3.3.3
+PySocks==1.7.1
+pythonnet==3.2.1
+pywebview==6.2.1
+requests==2.34.2
+requests-toolbelt==1.0.0
+six==1.17.0
+soupsieve==4.1.5
+typing_extensions==4.16.0
+urllib3==2.8.0
+webencodings==0.6.1

@@ -36,6 +36,7 @@ IRFANVIEW_DIR = HERE / "tools" / "IrfanView"  # not bundled: its license forbids
 IRFANVIEW_EXES = ("i_view64.exe", "i_view32.exe")
 IRFANVIEW_URL = "https://www.irfanview.com/64bit.htm"
 TXT = [("Text files", "*.txt")]
+CONSOLE_LINES = 20000  # older console lines are dropped
 LIST_TYPES = TXT + [("JSON files", "*.json")]
 # config.ini keys that hold paths: (picker kind, file types)
 PATH_SETTINGS = {
@@ -158,7 +159,7 @@ MODE_BY_CODE = {m[0]: m for _, modes in MODES for m in modes}
 
 def build_command(code, values):
     """Return (PixivUtil2 arguments, stdin lines) for a mode. values: field name -> str/bool."""
-    _, label, fields, how = MODE_BY_CODE[code]
+    _, _, fields, how = MODE_BY_CODE[code]
     flags, args, answers = [], [], []
     for name in fields:
         flabel, kind, flag, default, _ = FIELDS[name]
@@ -201,7 +202,7 @@ class ScrollFrame(ttk.Frame):
         canvas.configure(yscrollcommand=bar.set)
         canvas.pack(side="left", fill="both", expand=True)
         bar.pack(side="right", fill="y")
-        wheel = lambda e: canvas.yview_scroll(int(-e.delta / 120) or (-1 if e.num == 4 else 1), "units")
+        wheel = lambda e: canvas.yview_scroll(int(-e.delta / 120) or (-1 if e.delta > 0 or e.num == 4 else 1), "units")
         self.bind("<Enter>", lambda e: [canvas.bind_all(s, wheel) for s in ("<MouseWheel>", "<Button-4>", "<Button-5>")])
         self.bind("<Leave>", lambda e: [canvas.unbind_all(s) for s in ("<MouseWheel>", "<Button-4>", "<Button-5>")])
 
@@ -279,10 +280,9 @@ class App(tk.Tk):
         self.mode = code
         _, label, fields, how = MODE_BY_CODE[code]
         self.mode_title.configure(text=f"{code}. {label}")
-        hints = {"cli": "", "stdin": "Parameters are sent as answers to the program's prompts.",
-                 "menu": "Parameters are sent as answers to the program's prompts."}
+        hint = "" if how == "cli" else "Parameters are sent as answers to the program's prompts."
         extra = " This mode asks questions: answer them in the console below." if code in ("d", "u") else ""
-        self.mode_hint.configure(text=(hints[how] + extra).strip() or "Leave a field empty to use the config.ini default.")
+        self.mode_hint.configure(text=(hint + extra).strip() or "Leave a field empty to use the config.ini default.")
         for child in self.mode_form.winfo_children():
             child.destroy()
         if not fields:
@@ -438,6 +438,7 @@ class App(tk.Tk):
                 var.set(item.default if raw is None else raw.strip().lower() in ("1", "yes", "true", "on"))
             else:
                 var.set(item.default if raw is None else raw)
+        self.cfg_loaded = {option: var.get() for option, var in self.cfg_vars.items()}
         if hasattr(self, "tool_labels"):
             self.check_tools()
 
@@ -449,17 +450,17 @@ class App(tk.Tk):
                 "createUgoira is off", f"{', '.join(formats)} only work when createUgoira is on: animations are "
                 "otherwise saved as .zip and never converted.\n\nTurn createUgoira on?", parent=self):
             self.cfg_vars["createUgoira"].set(True)
+        gui = {option: var.get() for option, var in self.cfg_vars.items()}
         cp = configparser.RawConfigParser()
         cp.optionxform = str
-        for item in self.cfg_items:
-            value = self.cfg_vars[item.option].get()
+        for item, value in merged_settings(self.cfg_items, gui, self.cfg_loaded, read_config()).items():
             try:
                 typed = int(value) if type(item.default) is int else value
                 if item.restriction and not item.restriction(typed):
                     raise ValueError(item.error_message or "invalid value")
             except Exception as ex:
                 messagebox.showerror("Invalid setting", f"[{item.section}] {item.option} = {value!r}\n{ex}", parent=self)
-                return
+                return False
             if not cp.has_section(item.section):
                 cp.add_section(item.section)
             cp.set(item.section, item.option, str(value))
@@ -469,7 +470,9 @@ class App(tk.Tk):
         with open(tmp, "w", encoding="utf-8") as f:
             cp.write(f)
         os.replace(tmp, CONFIG)
+        self.settings_load()  # show what is in the file now, including changes made outside the GUI
         self.log(f"\n[GUI] Saved {CONFIG} (previous version in config.ini.bak)\n")
+        return True
 
     def login(self, *targets):
         if importlib.util.find_spec("webview") is None:
@@ -502,8 +505,10 @@ class App(tk.Tk):
             self.cfg_vars["useragent"].set(found["useragent"])
             self.cfg_vars["userAgentImpersonation"].set(impersonation_for(found["useragent"]))
             keys += ["useragent", "userAgentImpersonation"]
-        self.settings_save()
-        self.log(f"[GUI] Signed in. Updated in config.ini: {', '.join(keys)}\n")
+        if self.settings_save():
+            self.log(f"[GUI] Signed in. Updated in config.ini: {', '.join(keys)}\n")
+        else:
+            self.log("[GUI] Signed in, but config.ini was NOT saved: correct the setting shown, then click Save.\n")
 
     # ---------------------------------------------------------------- Database
     def build_database(self, parent):
@@ -696,6 +701,7 @@ class App(tk.Tk):
             if i:  # carriage return: progress bars redraw the current line
                 self.out.delete("end-1c linestart", "end-1c")
             self.out.insert("end", part)
+        self.out.delete("1.0", f"end-{CONSOLE_LINES}l")  # long runs print hundreds of thousands of lines
         self.out.see("end")
 
     def finished(self, code):
@@ -727,7 +733,7 @@ class App(tk.Tk):
 
     def stop(self):
         if self.proc and self.proc.poll() is None:
-            self.proc.terminate()
+            kill_tree(self.proc)
             self.log("\n[GUI] Stopped by user.\n")
 
     def save_log(self):
@@ -736,13 +742,14 @@ class App(tk.Tk):
             Path(path).write_text(self.out.get("1.0", "end-1c"), encoding="utf-8")
 
     def on_close(self):
-        if self.proc and self.proc.poll() is None:
-            if not messagebox.askyesno("Quit", "A task is still running. Stop it and quit?", parent=self):
-                return
-            self.proc.terminate()
+        running = self.proc and self.proc.poll() is None
+        if running and not messagebox.askyesno("Quit", "A task is still running. Stop it and quit?", parent=self):
+            return
         if hasattr(self, "list_text") and self.list_text.edit_modified() and not messagebox.askyesno(
                 "Quit", f"Discard unsaved changes to {self.list_path}?", parent=self):
             return
+        if running:  # only after every question: a "no" must leave the task running
+            kill_tree(self.proc)
         self.destroy()
 
 
@@ -852,6 +859,27 @@ def ask_path(parent, kind, current, filetypes=None):
         return filedialog.asksaveasfilename(parent=parent, initialdir=folder, initialfile=name, filetypes=types,
                                             defaultextension=types[0][1][1:] if filetypes else "")
     return filedialog.askopenfilename(parent=parent, initialdir=folder, initialfile=name, filetypes=types)
+
+
+def merged_settings(items, gui, loaded, current):
+    """{item: value to write}. Settings changed in the GUI since loading win; for the rest the file's current
+    value is kept, so what PixivUtil2 (e.g. a refreshed cookie) or a text editor wrote meanwhile survives."""
+    merged = {}
+    for item in items:
+        value = gui[item.option]
+        if value == loaded.get(item.option):
+            value = current.get(item.section, item.option, fallback=value)
+        merged[item] = value
+    return merged
+
+
+def kill_tree(proc):
+    """End the process and what it started (ffmpeg), not only Python."""
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True,
+                       creationflags=subprocess.CREATE_NO_WINDOW)
+    else:
+        proc.terminate()
 
 
 def read_config():

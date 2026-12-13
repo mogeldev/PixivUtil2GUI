@@ -32,7 +32,9 @@ PYTHON = ("https://github.com/astral-sh/python-build-standalone/releases/downloa
 FFMPEG = ("https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip",
           "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd")
 GUI_PACKAGES = ["pywebview"]  # embedded login browser
-SKIP = ("test/", "test_data/", ".github/", "Dockerfile", "ISSUE_TEMPLATE.md", "uv.lock", "build_release.py", ".gitignore")
+SKIP = ("test/", "test_data/", ".github/", "Dockerfile", "ISSUE_TEMPLATE.md", "uv.lock", "build_release.py", ".gitignore",
+        "release-constraints.txt", "setup.py", "MANIFEST.in", "pyproject.toml",  # pip packaging only
+        "freeimage-3.15.4-win32.dll")  # unused, and 32-bit: the bundled 64-bit Python cannot load it
 
 LAUNCHERS = {
     "PixivUtil2 GUI.bat": 'start "" "%~dp0python\\pythonw.exe" "%~dp0PixivUtilGUI.py"',
@@ -89,7 +91,8 @@ def main():
     out.mkdir(parents=True)
 
     print("Copying the app")
-    files = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=ROOT,
+    # tracked files only: the working folder may hold downloads, list.txt and other personal files
+    files = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT,
                            capture_output=True, text=True, check=True).stdout.split("\0")
     for name in filter(None, files):
         if not name.startswith(SKIP) and (ROOT / name).is_file():
@@ -101,7 +104,7 @@ def main():
         tar.extractall(out, filter="data")  # creates out/python
     python = out / "python" / "python.exe"
     subprocess.run([python, "-m", "pip", "install", "--no-warn-script-location", "--disable-pip-version-check",
-                    "-r", out / "requirements.txt", *GUI_PACKAGES], check=True)
+                    "-r", out / "requirements.txt", *GUI_PACKAGES, "-c", ROOT / "release-constraints.txt"], check=True)
     shutil.rmtree(out / "python" / "Scripts", ignore_errors=True)  # pip's .exe launchers hold this machine's paths
 
     print("Unpacking ffmpeg")
