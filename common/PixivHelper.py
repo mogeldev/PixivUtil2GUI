@@ -449,8 +449,11 @@ def start_irfanview(dfilename, irfanViewPath, start_irfan_slide=False, start_irf
     print_and_log('info', 'starting IrfanView...')
     if os.path.exists(dfilename):
         ivpath = irfanViewPath + os.sep + 'i_view32.exe'  # get first part from config.ini
+        if os.path.exists(irfanViewPath + os.sep + 'i_view64.exe'):  # 64-bit IrfanView only ships i_view64.exe
+            ivpath = irfanViewPath + os.sep + 'i_view64.exe'
         ivpath = ivpath.replace('\\\\', '\\')
         ivpath = ivpath.replace('\\', os.sep)
+        ivpath = f'"{ivpath}"'  # IrfanView is usually under "Program Files"
         info = None
         if start_irfan_slide:
             info = subprocess.STARTUPINFO()

@@ -1,3 +1,22 @@
+# PixivUtil2 GUI
+
+A desktop GUI for [PixivUtil2](https://github.com/Nandaka/PixivUtil2) by Nandaka, with a portable Windows release that needs nothing installed.
+
+**Download:** get the zip from [Releases](../../releases), unzip it to a short path (for example `C:\PixivUtil2GUI` or your Desktop) and run `PixivUtil2 GUI.bat`.
+
+- Every PixivUtil2 download mode, each with a form for its options; the output appears in a built-in console where you can also answer prompts
+- All `config.ini` settings in tabs, each with a **?** button explaining it
+- Sign in through a built-in browser: the Pixiv and FANBOX cookies are saved to `config.ini` for you
+- A database viewer, and an editor for `list.txt`, `tags.txt` and the other list files
+- Portable release: its own Python and ffmpeg are included. IrfanView is detected if you install it (its license does not allow bundling it)
+
+Run from source: `pip install -r requirements.txt pywebview`, then `python PixivUtilGUI.py`.
+Build the release zip (Windows): `python build_release.py`.
+
+The rest of this README is the documentation of PixivUtil2 itself.
+
+---
+
 # Requirements:
 - Running from source code:
   - Python 3.10+ (https://www.python.org/)
