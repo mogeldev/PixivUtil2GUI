@@ -1,5 +1,7 @@
 # PixivUtil2 GUI
 
+[![Build Status](https://github.com/mogeldev/PixivUtil2GUI/actions/workflows/build.yml/badge.svg)](https://github.com/mogeldev/PixivUtil2GUI/actions/workflows/build.yml)
+
 A desktop GUI for [PixivUtil2](https://github.com/Nandaka/PixivUtil2) by Nandaka, with a portable Windows release that needs nothing installed.
 
 **Download:** get the zip from [Releases](../../releases), unzip it to a short path (for example `C:\PixivUtil2GUI` or your Desktop) and run `PixivUtil2 GUI.bat`.
